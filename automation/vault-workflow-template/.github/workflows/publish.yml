@@ -1,0 +1,63 @@
+# 이 파일은 "옵시디언 vault 저장소"에 설치하는 워크플로 템플릿입니다.
+# 이 블로그 모노레포가 아니라, 사용자의 옵시디언 vault를 동기화하는 GitHub repo의
+# .github/workflows/publish.yml 로 복사해서 사용하세요.
+#
+# 동작: 발행함/ 폴더에 변경된 push가 들어오면, 이 블로그 저장소의
+# automation/sync-obsidian 스크립트로 변환해 content/posts에 커밋합니다.
+
+name: Publish to blog
+
+on:
+  push:
+    paths:
+      - "발행함/**"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout vault repo
+        uses: actions/checkout@v4
+        with:
+          path: vault
+
+      - name: Checkout blog repo
+        uses: actions/checkout@v4
+        with:
+          repository: <YOUR_GITHUB_USERNAME>/<BLOG_REPO_NAME>
+          token: ${{ secrets.BLOG_REPO_PUSH_TOKEN }}
+          path: blog
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install converter deps
+        working-directory: blog/automation/sync-obsidian
+        run: npm install
+
+      - name: Convert notes
+        working-directory: blog/automation/sync-obsidian
+        run: npm run convert -- "../../../vault/발행함" "../../apps/blog/content/posts"
+
+      - name: Commit and push if changed
+        working-directory: blog
+        run: |
+          git config user.name "obsidian-publish-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add apps/blog/content/posts
+          if git diff --cached --quiet; then
+            echo "변경된 글이 없습니다."
+            exit 0
+          fi
+          git commit -m "chore: 옵시디언에서 글 자동 발행"
+          git push
+
+      - name: Trigger RAG reindex
+        if: env.RAG_REINDEX_URL != ''
+        env:
+          RAG_REINDEX_URL: ${{ secrets.RAG_REINDEX_URL }}
+          RAG_REINDEX_WEBHOOK_SECRET: ${{ secrets.RAG_REINDEX_WEBHOOK_SECRET }}
+        run: |
+          curl -s -X POST "$RAG_REINDEX_URL/reindex" \
+            -H "x-webhook-secret: $RAG_REINDEX_WEBHOOK_SECRET"

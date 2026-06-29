@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.chroma/
+.env
+.env.local
+.DS_Store
